@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinematic 2.5D Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101418;color:white;font-family:Arial}
+canvas{display:block;width:100%;height:100vh}
+.panel{
+position:absolute;top:15px;left:12px;
+padding:12px 15px;background:#101820cc;
+border:1px solid #ffffff30;border-radius:10px;
+}
+.panel b{letter-spacing:2px;font-size:13px}
+.panel small{display:block;margin-top:6px;color:#b8c6c9}
+</style>
+</head>
+<body>
+<div class="panel">
+<b>CINEMATIC 2.5D</b>
+<small>Layered Environment • Camera Motion</small>
+</div>
+<script type="module">
+import * as THREE from
+"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color("#a5b9bf");
+
+const camera=new THREE.PerspectiveCamera(
+42,innerWidth/innerHeight,0.1,100
+);
+camera.position.set(0,3,16);
+
+const renderer=new THREE.WebGLRenderer({
+antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xddeeff,0x53605a,2));
+
+const sun=new THREE.DirectionalLight(0xfff1dc,3);
+sun.position.set(-7,12,8);
+sun.castShadow=true;
+scene.add(sun);
+
+function mat(color,rough=1){
+return new THREE.MeshStandardMaterial({
+color,roughness:rough
+});
+}
+
+function layer(w,h,x,y,z,color){
+const m=new THREE.Mesh(
+new THREE.PlaneGeometry(w,h),
+mat(color)
+);
+m.position.set(x,y,z);
+scene.add(m);
+return m;
+}
+
+// Background sky
+layer(50,30,0,5,-18,"#9eb9c0");
+
+// Distant mountain silhouettes
+function mountain(x,y,z,w,h,color){
+const g=new THREE.Shape();
+g.moveTo(-w/2,0);
+g.lineTo(0,h);
+g.lineTo(w/2,0);
+g.closePath();
+const m=new THREE.Mesh(
+new THREE.ShapeGeometry(g),
+mat(color)
+);
+m.position.set(x,y,z);
+scene.add(m);
+return m;
+}
+
+mountain(-8,-1,-12,14,9,"#657e82");
+mountain(3,-1,-11,15,11,"#718c8b");
+mountain(13,-1,-13,12,8,"#526e73");
+
+// Distant forest
+function tree(x,y,z,s,color){
+const group=new THREE.Group();
+const trunk=new THREE.Mesh(
+new THREE.PlaneGeometry(.3,1.5),
+mat("#594637")
+);
+trunk.position.y=.75;
+group.add(trunk);
+
+const leaves=new THREE.Mesh(
+new THREE.CircleGeometry(.85,12),
+mat(color)
+);
+leaves.position.y=1.8;
+group.add(leaves);
+
+group.position.set(x,y,z);
+group.scale.setScalar(s);
+scene.add(group);
+return group;
+}
+
+for(let i=0;i<17;i++){
+tree(-16+i*2,-2,-8+(i%3),
+1+(i%3)*.2,
+i%2?"#496b50":"#385d49");
+}
+
+// Ground layer
+layer(50,15,0,-8,-5,"#647b58");
+
+// Road
+const road=layer(7,17,0,-6,-3,"#41494b");
+road.rotation.z=.02;
+
+// Road marking
+for(let i=0;i<6;i++){
+layer(.13,1,0,-1-i*2,-2.8,"#e9ddbd");
+}
+
+// Foreground vegetation
+for(let i=0;i<13;i++){
+tree(-14+i*2.3,-10,-1,
+1.2,"#294b36");
+}
+
+// House silhouettes
+function house(x,y,z,s){
+const group=new THREE.Group();
+const wall=new THREE.Mesh(
+new THREE.PlaneGeometry(3*s,2*s),
+mat("#b5a18a")
+);
+wall.position.y=s;
+group.add(wall);
+
+const roofShape=new THREE.Shape();
+roofShape.moveTo(-1.8*s,0);
+roofShape.lineTo(0,1.5*s);
+roofShape.lineTo(1.8*s,0);
+roofShape.closePath();
+
+const roof=new THREE.Mesh(
+new THREE.ShapeGeometry(roofShape),
+mat("#75554a")
+);
+roof.position.y=2*s;
+group.add(roof);
+group.position.set(x,y,z);
+scene.add(group);
+return group;
+}
+
+house(-7,-3,-4,1.3);
+house(8,-3,-4,1.1);
+
+// Human silhouette
+const human=new THREE.Group();
+
+const body=new THREE.Mesh(
+new THREE.EllipseCurve(0,0,.35,.6,0,Math.PI*2)
+? new THREE.CircleGeometry(.38,16)
+: new THREE.CircleGeometry(.38,16),
+mat("#273c4b")
+);
+body.scale.y=1.6;
+body.position.y=1.2;
+human.add(body);
+
+const head=new THREE.Mesh(
+new THREE.CircleGeometry(.23,16),
+mat("#bd9476")
+);
+head.position.y=2.15;
+human.add(head);
+
+human.position.set(1,-4,-1);
+scene.add(human);
+
+// Subtle atmosphere
+const particles=new THREE.Group();
+for(let i=0;i<35;i++){
+const p=new THREE.Mesh(
+new THREE.CircleGeometry(.025,6),
+new THREE.MeshBasicMaterial({
+color:"#ffffff",transparent:true,opacity:.35
+})
+);
+p.position.set(
+Math.random()*24-12,
+Math.random()*10-3,
+Math.random()*4-2
+);
+particles.add(p);
+}
+scene.add(particles);
+
+// Camera target
+const target=new THREE.Vector3(0,-2,-5);
+
+function animate(ms){
+requestAnimationFrame(animate);
+const t=ms*.001;
+
+// Parallax camera movement
+camera.position.x=Math.sin(t*.16)*2.1;
+camera.position.y=3+Math.sin(t*.2)*.5;
+camera.position.z=16-Math.sin(t*.13)*1.5;
+
+camera.lookAt(
+target.x+Math.sin(t*.16)*.5,
+target.y,
+target.z
+);
+
+// Foreground parallax
+particles.position.x=Math.sin(t*.15)*.3;
+human.position.y=-4+Math.sin(t*1.5)*.07;
+
+renderer.render(scene,camera);
+}
+animate(0);
+
+window.addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
