@@ -7,238 +7,268 @@
 <title>Cinematic 2.5D Studio</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101418;color:white;font-family:Arial}
-canvas{display:block;width:100%;height:100vh}
-.panel{
-position:absolute;top:15px;left:12px;
-padding:12px 15px;background:#101820cc;
-border:1px solid #ffffff30;border-radius:10px;
-}
-.panel b{letter-spacing:2px;font-size:13px}
-.panel small{display:block;margin-top:6px;color:#b8c6c9}
+body{margin:0;background:#10141d;color:#fff;font-family:Arial,sans-serif;padding:15px}
+h2{margin:5px 0;color:#e7edf7}
+p{color:#aab5c5;font-size:13px}
+.card{background:#1b2330;padding:14px;border-radius:13px;margin:12px 0}
+label{display:block;font-size:13px;margin:12px 0 6px;color:#c8d2e1}
+input,select,textarea{width:100%;padding:12px;background:#101722;color:white;border:1px solid #465267;border-radius:8px}
+textarea{height:100px;resize:vertical}
+button{padding:12px;border:0;border-radius:8px;background:#3979dc;color:white;font-weight:bold;margin:5px 2px}
+button:disabled{opacity:.5}
+canvas{width:100%;aspect-ratio:9/16;background:#080b10;border-radius:10px;display:block}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+small{color:#9eacc0}
 </style>
 </head>
 <body>
-<div class="panel">
-<b>CINEMATIC 2.5D</b>
-<small>Layered Environment • Camera Motion</small>
+
+<h2>🎬 CINEMATIC 2.5D STUDIO</h2>
+<p>Layered Environment • Depth Parallax • Camera Motion</p>
+
+<div class="card">
+<b>01 — PROJECT SETTINGS</b>
+<label>Video Format</label>
+<select id="format">
+<option value="1080">9:16 Portrait — 1080 × 1920</option>
+<option value="720">9:16 Portrait — 720 × 1280</option>
+</select>
+<label>Scene Duration (seconds)</label>
+<input id="duration" type="number" value="10" min="3" max="60">
 </div>
-<script type="module">
-import * as THREE from
-"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
-const scene=new THREE.Scene();
-scene.background=new THREE.Color("#a5b9bf");
+<div class="card">
+<b>02 — SCRIPT & VOICE</b>
+<label>Paste Your Script</label>
+<textarea id="script" placeholder="Paste your Hindi or English script here..."></textarea>
+<label>Upload Voice Recording</label>
+<input id="voice" type="file" accept="audio/*">
+<audio id="audio" controls style="width:100%;margin-top:10px"></audio>
+</div>
 
-const camera=new THREE.PerspectiveCamera(
-42,innerWidth/innerHeight,0.1,100
-);
-camera.position.set(0,3,16);
+<div class="card">
+<b>03 — 2.5D LAYER SYSTEM</b>
+<p>Upload separate transparent PNG layers for depth effects.</p>
+<label>Background Layer</label>
+<input type="file" id="bg" accept="image/*">
+<label>Midground Layer</label>
+<input type="file" id="mid" accept="image/*">
+<label>Foreground Layer</label>
+<input type="file" id="fg" accept="image/*">
+<label>Subject / Character Layer</label>
+<input type="file" id="subject" accept="image/*">
+</div>
 
-const renderer=new THREE.WebGLRenderer({
-antialias:true
+<div class="card">
+<b>04 — CAMERA MOVEMENT</b>
+<label>Camera Preset</label>
+<select id="motion">
+<option value="push">Cinematic Push In</option>
+<option value="pull">Slow Pull Out</option>
+<option value="left">Pan Left</option>
+<option value="right">Pan Right</option>
+<option value="up">Vertical Crane Up</option>
+<option value="down">Vertical Crane Down</option>
+<option value="orbit">3D Orbit Style</option>
+<option value="parallax">Depth Parallax</option>
+<option value="tilt">Camera Tilt</option>
+<option value="drift">Cinematic Free Drift</option>
+</select>
+<label>Camera Speed</label>
+<input id="speed" type="range" min="1" max="10" value="5">
+<label>Depth Strength</label>
+<input id="depth" type="range" min="1" max="10" value="5">
+</div>
+
+<div class="card">
+<b>05 — SCENE PREVIEW</b>
+<canvas id="screen" width="540" height="960"></canvas>
+<p id="status">Ready to create your scene.</p>
+<button id="preview">▶ PLAY PREVIEW</button>
+<button id="stop">■ STOP</button>
+<button id="render">● EXPORT VIDEO</button>
+</div>
+
+<script>
+const canvas=document.getElementById("screen");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+
+let layers={bg:null,mid:null,fg:null,subject:null};
+let playing=false,recording=false,start=0,recorder=null;
+let raf=null;
+
+["bg","mid","fg","subject"].forEach(id=>{
+$(id).addEventListener("change",e=>{
+const file=e.target.files[0];
+if(!file)return;
+const url=URL.createObjectURL(file);
+const img=new Image();
+img.onload=()=>{layers[id]=img;draw(0);};
+img.src=url;
 });
-renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
-renderer.shadowMap.enabled=true;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-document.body.appendChild(renderer.domElement);
-
-scene.add(new THREE.HemisphereLight(0xddeeff,0x53605a,2));
-
-const sun=new THREE.DirectionalLight(0xfff1dc,3);
-sun.position.set(-7,12,8);
-sun.castShadow=true;
-scene.add(sun);
-
-function mat(color,rough=1){
-return new THREE.MeshStandardMaterial({
-color,roughness:rough
 });
+
+$("voice").addEventListener("change",e=>{
+if(e.target.files[0]){
+$("audio").src=URL.createObjectURL(e.target.files[0]);
 }
-
-function layer(w,h,x,y,z,color){
-const m=new THREE.Mesh(
-new THREE.PlaneGeometry(w,h),
-mat(color)
-);
-m.position.set(x,y,z);
-scene.add(m);
-return m;
-}
-
-// Background sky
-layer(50,30,0,5,-18,"#9eb9c0");
-
-// Distant mountain silhouettes
-function mountain(x,y,z,w,h,color){
-const g=new THREE.Shape();
-g.moveTo(-w/2,0);
-g.lineTo(0,h);
-g.lineTo(w/2,0);
-g.closePath();
-const m=new THREE.Mesh(
-new THREE.ShapeGeometry(g),
-mat(color)
-);
-m.position.set(x,y,z);
-scene.add(m);
-return m;
-}
-
-mountain(-8,-1,-12,14,9,"#657e82");
-mountain(3,-1,-11,15,11,"#718c8b");
-mountain(13,-1,-13,12,8,"#526e73");
-
-// Distant forest
-function tree(x,y,z,s,color){
-const group=new THREE.Group();
-const trunk=new THREE.Mesh(
-new THREE.PlaneGeometry(.3,1.5),
-mat("#594637")
-);
-trunk.position.y=.75;
-group.add(trunk);
-
-const leaves=new THREE.Mesh(
-new THREE.CircleGeometry(.85,12),
-mat(color)
-);
-leaves.position.y=1.8;
-group.add(leaves);
-
-group.position.set(x,y,z);
-group.scale.setScalar(s);
-scene.add(group);
-return group;
-}
-
-for(let i=0;i<17;i++){
-tree(-16+i*2,-2,-8+(i%3),
-1+(i%3)*.2,
-i%2?"#496b50":"#385d49");
-}
-
-// Ground layer
-layer(50,15,0,-8,-5,"#647b58");
-
-// Road
-const road=layer(7,17,0,-6,-3,"#41494b");
-road.rotation.z=.02;
-
-// Road marking
-for(let i=0;i<6;i++){
-layer(.13,1,0,-1-i*2,-2.8,"#e9ddbd");
-}
-
-// Foreground vegetation
-for(let i=0;i<13;i++){
-tree(-14+i*2.3,-10,-1,
-1.2,"#294b36");
-}
-
-// House silhouettes
-function house(x,y,z,s){
-const group=new THREE.Group();
-const wall=new THREE.Mesh(
-new THREE.PlaneGeometry(3*s,2*s),
-mat("#b5a18a")
-);
-wall.position.y=s;
-group.add(wall);
-
-const roofShape=new THREE.Shape();
-roofShape.moveTo(-1.8*s,0);
-roofShape.lineTo(0,1.5*s);
-roofShape.lineTo(1.8*s,0);
-roofShape.closePath();
-
-const roof=new THREE.Mesh(
-new THREE.ShapeGeometry(roofShape),
-mat("#75554a")
-);
-roof.position.y=2*s;
-group.add(roof);
-group.position.set(x,y,z);
-scene.add(group);
-return group;
-}
-
-house(-7,-3,-4,1.3);
-house(8,-3,-4,1.1);
-
-// Human silhouette
-const human=new THREE.Group();
-
-const body=new THREE.Mesh(
-new THREE.EllipseCurve(0,0,.35,.6,0,Math.PI*2)
-? new THREE.CircleGeometry(.38,16)
-: new THREE.CircleGeometry(.38,16),
-mat("#273c4b")
-);
-body.scale.y=1.6;
-body.position.y=1.2;
-human.add(body);
-
-const head=new THREE.Mesh(
-new THREE.CircleGeometry(.23,16),
-mat("#bd9476")
-);
-head.position.y=2.15;
-human.add(head);
-
-human.position.set(1,-4,-1);
-scene.add(human);
-
-// Subtle atmosphere
-const particles=new THREE.Group();
-for(let i=0;i<35;i++){
-const p=new THREE.Mesh(
-new THREE.CircleGeometry(.025,6),
-new THREE.MeshBasicMaterial({
-color:"#ffffff",transparent:true,opacity:.35
-})
-);
-p.position.set(
-Math.random()*24-12,
-Math.random()*10-3,
-Math.random()*4-2
-);
-particles.add(p);
-}
-scene.add(particles);
-
-// Camera target
-const target=new THREE.Vector3(0,-2,-5);
-
-function animate(ms){
-requestAnimationFrame(animate);
-const t=ms*.001;
-
-// Parallax camera movement
-camera.position.x=Math.sin(t*.16)*2.1;
-camera.position.y=3+Math.sin(t*.2)*.5;
-camera.position.z=16-Math.sin(t*.13)*1.5;
-
-camera.lookAt(
-target.x+Math.sin(t*.16)*.5,
-target.y,
-target.z
-);
-
-// Foreground parallax
-particles.position.x=Math.sin(t*.15)*.3;
-human.position.y=-4+Math.sin(t*1.5)*.07;
-
-renderer.render(scene,camera);
-}
-animate(0);
-
-window.addEventListener("resize",()=>{
-camera.aspect=innerWidth/innerHeight;
-camera.updateProjectionMatrix();
-renderer.setSize(innerWidth,innerHeight);
 });
+
+function drawImageCover(img,x,y,w,h,scale=1){
+if(!img)return;
+let ratio=Math.max(w/img.width,h/img.height)*scale;
+let iw=img.width*ratio,ih=img.height*ratio;
+ctx.drawImage(img,x+(w-iw)/2,y+(h-ih)/2,iw,ih);
+}
+
+function draw(t){
+let w=canvas.width,h=canvas.height;
+let motion=$("motion").value;
+let depth=Number($("depth").value)/10;
+let speed=Number($("speed").value)/5;
+let z=1+t*0.12*speed;
+let dx=0,dy=0,angle=0;
+
+if(motion==="push")z=1+t*.22*speed;
+if(motion==="pull")z=1.35-t*.20*speed;
+if(motion==="left")dx=-t*100*speed;
+if(motion==="right")dx=t*100*speed;
+if(motion==="up")dy=-t*100*speed;
+if(motion==="down")dy=t*100*speed;
+if(motion==="orbit")angle=Math.sin(t*1.2)*.06*speed;
+if(motion==="tilt")angle=t*.04*speed;
+if(motion==="drift"){dx=Math.sin(t)*40*speed;dy=Math.cos(t*.7)*30*speed;}
+if(motion==="parallax"){dx=Math.sin(t)*35*speed;dy=Math.cos(t)*25*speed;}
+
+ctx.fillStyle="#111923";
+ctx.fillRect(0,0,w,h);
+
+let items=[
+["bg",0.15],
+["mid",0.5],
+["fg",0.9],
+["subject",1.15]
+];
+
+items.forEach(([id,d])=>{
+let img=layers[id];
+if(!img)return;
+ctx.save();
+let px=motion==="parallax"?dx*d*depth:dx*d;
+let py=motion==="parallax"?dy*d*depth:dy*d;
+ctx.translate(w/2+px,h/2+py);
+ctx.rotate(angle*d);
+let scale=motion==="parallax"?1+t*.025*speed*d:z;
+ctx.scale(scale,scale);
+drawImageCover(img,-w/2,-h/2,w,h,1);
+ctx.restore();
+});
+
+if(!layers.bg&&!layers.mid&&!layers.fg&&!layers.subject){
+ctx.fillStyle="#c8d5d8";
+ctx.font="bold 24px Arial";
+ctx.textAlign="center";
+ctx.fillText("UPLOAD YOUR 2.5D LAYERS",w/2,h/2);
+ctx.font="16px Arial";
+ctx.fillText("Background • Midground • Foreground",w/2,h/2+35);
+}
+}
+
+function animate(){
+if(!playing)return;
+let elapsed=(performance.now()-start)/1000;
+draw(elapsed);
+if(recording&&elapsed>=Number($("duration").value)){
+stopRender();
+return;
+}
+raf=requestAnimationFrame(animate);
+}
+
+function play(){
+playing=true;
+start=performance.now();
+$("status").textContent="Scene playing...";
+animate();
+}
+
+function stop(){
+playing=false;
+recording=false;
+cancelAnimationFrame(raf);
+if($("audio").src){
+$("audio").pause();
+$("audio").currentTime=0;
+}
+draw(0);
+$("status").textContent="Preview stopped.";
+}
+
+$("preview").onclick=()=>{
+stop();
+play();
+if($("audio").src)$("audio").play().catch(()=>{});
+};
+
+$("stop").onclick=stop;
+
+async function startRender(){
+if(!window.MediaRecorder||!canvas.captureStream){
+$("status").textContent="Video recording is not supported in this browser.";
+return;
+}
+if(recording)return;
+
+const stream=canvas.captureStream(30);
+let audioStream=null;
+
+if($("audio").src&&$("audio").captureStream){
+audioStream=$("audio").captureStream();
+audioStream.getAudioTracks().forEach(track=>stream.addTrack(track));
+}
+
+let mime="video/webm;codecs=vp9";
+if(!MediaRecorder.isTypeSupported(mime))mime="video/webm";
+
+let chunks=[];
+recorder=new MediaRecorder(stream,{mimeType:mime});
+recorder.ondataavailable=e=>{
+if(e.data.size)chunks.push(e.data);
+};
+recorder.onstop=()=>{
+let blob=new Blob(chunks,{type:"video/webm"});
+let url=URL.createObjectURL(blob);
+let a=document.createElement("a");
+a.href=url;
+a.download="cinematic-2.5d-scene.webm";
+a.click();
+$("status").textContent="Video exported. Check your Downloads.";
+stream.getTracks().forEach(t=>t.stop());
+};
+recording=true;
+playing=true;
+start=performance.now();
+recorder.start();
+$("status").textContent="Rendering video...";
+animate();
+if($("audio").src){
+$("audio").currentTime=0;
+$("audio").play().catch(()=>{});
+}
+}
+
+function stopRender(){
+if(recorder&&recorder.state!=="inactive")recorder.stop();
+recording=false;
+playing=false;
+cancelAnimationFrame(raf);
+$("audio").pause();
+}
+
+$("render").onclick=startRender;
+
+draw(0);
 </script>
 </body>
 </html>
